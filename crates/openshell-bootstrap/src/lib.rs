@@ -46,7 +46,8 @@ use crate::runtime::{
 
 pub use crate::constants::container_name;
 pub use crate::docker::{
-    DockerPreflight, ExistingGatewayInfo, check_docker_available, create_ssh_docker_client,
+    DockerImageHealth, DockerPreflight, ExistingGatewayInfo, check_docker_available,
+    check_docker_image_health, create_ssh_docker_client,
 };
 pub use crate::metadata::{
     GatewayMetadata, clear_active_gateway, clear_last_sandbox_if_matches,

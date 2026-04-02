@@ -1767,10 +1767,39 @@ pub async fn doctor_check() -> Result<()> {
 
             // --- DOCKER_HOST ---
             write!(stdout, "  DOCKER_HOST ........ ").into_diagnostic()?;
+            stdout.flush().into_diagnostic()?;
             match std::env::var("DOCKER_HOST") {
                 Ok(val) => writeln!(stdout, "{val}").into_diagnostic()?,
                 Err(_) => writeln!(stdout, "(not set, using default socket)").into_diagnostic()?,
             };
+
+            // --- Dangling images (stale snapshot indicator) ---
+            write!(stdout, "  Docker images ...... ").into_diagnostic()?;
+            stdout.flush().into_diagnostic()?;
+            match openshell_bootstrap::check_docker_image_health(&preflight.docker).await {
+                Ok(health) if health.dangling_count > 20 => {
+                    let size_mb = health.dangling_size_bytes / (1024 * 1024);
+                    writeln!(
+                        stdout,
+                        "warning: {} dangling images ({} MB)",
+                        health.dangling_count, size_mb
+                    )
+                    .into_diagnostic()?;
+                    writeln!(
+                        stdout,
+                        "                          Stale images can block pulls. \
+                         Run: docker system prune -f"
+                    )
+                    .into_diagnostic()?;
+                }
+                Ok(health) => {
+                    writeln!(stdout, "ok ({} dangling)", health.dangling_count)
+                        .into_diagnostic()?;
+                }
+                Err(_) => {
+                    writeln!(stdout, "skipped (could not list images)").into_diagnostic()?;
+                }
+            }
 
             writeln!(stdout, "\nAll checks passed.").into_diagnostic()?;
             Ok(())

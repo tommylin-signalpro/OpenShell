@@ -172,6 +172,41 @@ pub async fn check_docker_available() -> Result<DockerPreflight> {
     Ok(DockerPreflight { docker, version })
 }
 
+/// Result of the Docker image health check.
+#[derive(Debug)]
+pub struct DockerImageHealth {
+    /// Number of dangling (untagged) images found.
+    pub dangling_count: usize,
+    /// Total size of dangling images in bytes.
+    pub dangling_size_bytes: u64,
+}
+
+/// Check for dangling Docker images that may indicate stale state from failed
+/// pulls or builds.  A high count of dangling images often correlates with
+/// containerd snapshot corruption that blocks subsequent image pulls.
+pub async fn check_docker_image_health(docker: &Docker) -> Result<DockerImageHealth> {
+    use bollard::query_parameters::ListImagesOptions;
+
+    let options = ListImagesOptions {
+        filters: HashMap::from([("dangling", vec!["true"])]),
+        ..Default::default()
+    };
+
+    let images = docker
+        .list_images(Some(options))
+        .await
+        .into_diagnostic()
+        .wrap_err("failed to list dangling Docker images")?;
+
+    let dangling_count = images.len();
+    let dangling_size_bytes = images.iter().filter_map(|img| img.size).sum::<i64>() as u64;
+
+    Ok(DockerImageHealth {
+        dangling_count,
+        dangling_size_bytes,
+    })
+}
+
 /// Build a rich, user-friendly error when Docker is not reachable.
 fn docker_not_reachable_error(raw_err: &str, summary: &str) -> miette::Report {
     let docker_host = std::env::var("DOCKER_HOST").ok();
