@@ -2520,12 +2520,24 @@ fn resolve_from(value: &str) -> Result<ResolvedSource> {
         ));
     }
 
-    // 3. Looks like a full image reference (contains / : or .).
+    // 3. If the value looks like a filesystem path but doesn't exist, error
+    //    instead of silently falling through to treat it as an image reference.
+    //    Without this check, `--from /nonexistent/Dockerfile` would be passed
+    //    to Kubernetes as an image name, causing a confusing `InvalidImageName`.
+    if value.starts_with('/') || value.starts_with("./") || value.starts_with("~/") {
+        return Err(miette::miette!(
+            "path '{}' does not exist.\n\
+             If this is a container image reference, use a registry prefix (e.g., ghcr.io/...).",
+            value
+        ));
+    }
+
+    // 4. Looks like a full image reference (contains / : or .).
     if value.contains('/') || value.contains(':') || value.contains('.') {
         return Ok(ResolvedSource::Image(value.to_string()));
     }
 
-    // 4. Community sandbox name.
+    // 5. Community sandbox name.
     let prefix = std::env::var("OPENSHELL_COMMUNITY_REGISTRY")
         .unwrap_or_else(|_| DEFAULT_COMMUNITY_REGISTRY.to_string());
     let prefix = prefix.trim_end_matches('/');
